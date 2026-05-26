@@ -7,6 +7,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800&family=Barlow:wght@300;400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{--blue:#2451b3;--blue-dark:#1e3a8a;--red:#dc2626;--glow:rgba(36,81,179,.4);--dim:rgba(36,81,179,.1);--dark:#07101f;--glass:rgba(7,16,31,.9);--border:#e5e7eb;--text:#111827;--muted:#6b7280;}
@@ -68,7 +69,7 @@ main{flex:1;position:relative;overflow:hidden;background:#050a0f}
 .leaflet-control-zoom{display:none!important}
 .leaflet-control-attribution{font-size:9px;opacity:.5}
 /* Custom Leaflet pin markers */
-.lf-pin-marker{background:none!important;border:none!important;display:flex!important;align-items:center!important;justify-content:center!important;position:relative!important;overflow:visible!important}
+.lf-pin-marker{background:none!important;border:none!important;display:flex!important;align-items:center!important;justify-content:center!important;overflow:visible!important}
 .lf-pin-dot{width:11px;height:11px;border-radius:50%;background:#1e3a8a;border:2px solid rgba(255,255,255,.9);box-shadow:0 1px 6px rgba(0,0,0,.5);position:relative;animation:dot-blink 1.8s ease-in-out infinite;flex-shrink:0}
 .lf-pin-dot::before{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:36px;height:36px;border-radius:50%}
 .lf-pin-dot::after{content:"";position:absolute;top:50%;left:50%;width:100%;height:100%;border-radius:50%;background:#1e3a8a;animation:dot-pulse 2s ease-out infinite;pointer-events:none}
@@ -83,8 +84,8 @@ main{flex:1;position:relative;overflow:hidden;background:#050a0f}
 .status-bar{position:absolute;bottom:0;left:0;right:0;height:26px;background:rgba(7,16,31,.85);border-top:1px solid rgba(36,81,179,.3);display:flex;align-items:center;padding:0 12px;gap:16px;font-family:"Barlow Condensed",sans-serif;font-size:12px;font-weight:600;letter-spacing:.1em;color:rgba(255,255,255,.6);z-index:10}
 .status-bar span+span{margin-left:auto}
 .zoom-ctrls{position:absolute;bottom:36px;right:12px;display:flex;flex-direction:column;gap:3px;z-index:20}
-.z-btn{width:28px;height:28px;background:rgba(7,16,31,.9);border:1px solid #e5e7eb;color:#2451b3;font-size:14px;cursor:pointer;border-radius:3px;display:flex;align-items:center;justify-content:center;transition:all .2s;backdrop-filter:blur(12px)}
-.z-btn:hover{border-color:#2451b3;background:rgba(36,81,179,.1)}
+.z-btn{width:28px;height:28px;background:#fff;border:1px solid #d1d5db;color:#1e3a8a;font-size:14px;font-weight:700;cursor:pointer;border-radius:4px;display:flex;align-items:center;justify-content:center;transition:all .15s;box-shadow:0 2px 6px rgba(0,0,0,.18)}
+.z-btn:hover{border-color:#1e3a8a;background:#eff6ff;box-shadow:0 2px 8px rgba(30,58,138,.2)}
 .z-fit{font-family:"Barlow Condensed",sans-serif;font-size:11px;font-weight:700;height:20px}
 .add-hint{position:absolute;top:10px;left:50%;transform:translateX(-50%);font-family:"Barlow Condensed",sans-serif;font-size:14px;font-weight:700;letter-spacing:.1em;color:#fff;background:#1e3a8a;border:none;padding:7px 18px;border-radius:5px;box-shadow:0 4px 12px rgba(0,0,0,.3);z-index:20;pointer-events:none;white-space:nowrap;display:none}
 .corner{position:absolute;width:18px;height:18px;pointer-events:none;z-index:5}
@@ -221,11 +222,15 @@ main{flex:1;position:relative;overflow:hidden;background:#050a0f}
   <div class="zoom-ctrls">
     <button class="z-btn" id="zIn">+</button>
     <button class="z-btn" id="zOut">&#8722;</button>
-    <button class="z-btn z-fit" id="zFit">FIT</button>
+    <button class="z-btn z-fit" id="zFit" title="Ver todos los pines / resetear vista">FIT</button>
+    <button class="z-btn" id="zRotL" title="Rotar izquierda" style="font-size:16px">&#8634;</button>
+    <button class="z-btn" id="zRotR" title="Rotar derecha" style="font-size:16px">&#8635;</button>
+    <button class="z-btn z-fit" id="zRotReset" title="Restablecer norte">N</button>
   </div>
   <div class="status-bar">
     <span id="modeLabel">SELECT</span>
     <span id="zoomLabel">Z15</span>
+    <span id="rotLabel">0°</span>
   </div>
   </div>
 </main>
@@ -329,7 +334,7 @@ const COLORS = ['#3b8df1','#4ade80','#f87171','#fbbf24','#a78bfa','#fb923c'];
 const LABEL_COLORS = ['#ffffff','#fbbf24','#4ade80','#f87171','#a78bfa','#fb923c'];
 const MAX_PHOTOS = 8, MAX_VIDEOS = 3;
 
-let state = { pins: [], labels: [], tileStyle: 'streets' };
+let state = { pins: [], labels: [], tileStyle: 'streets', bearing: 0 };
 let lfMap, currentTile;
 const TILE_DEFS = {
   streets:   { url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', attr: '&copy; <a href="https://openstreetmap.org">OpenStreetMap</a>', max: 19 },
@@ -353,6 +358,7 @@ function load() {
     const p=localStorage.getItem('lf_pins'); if(p) state.pins=JSON.parse(p);
     const l=localStorage.getItem('lf_labels'); if(l) state.labels=JSON.parse(l);
     const t=localStorage.getItem('lf_tile'); if(t) state.tileStyle=t;
+    const b=localStorage.getItem('lf_bearing'); if(b) state.bearing=parseFloat(b);
   } catch(e) {}
 }
 function save() {
@@ -364,6 +370,7 @@ function save() {
       const c=lfMap.getCenter();
       localStorage.setItem('lf_center', JSON.stringify([c.lat,c.lng]));
       localStorage.setItem('lf_zoom', String(lfMap.getZoom()));
+      if(lfMap.getBearing) localStorage.setItem('lf_bearing', String(lfMap.getBearing()));
     }
   } catch(e) {}
 }
@@ -400,10 +407,10 @@ async function getVideoPoster(dataUrl) {
 // ── INIT MAP ─────────────────────────────────────────────────────────────────
 function initMap() {
   load();
-  let center=[20.6597,-103.3496], zoom=16;
+  let center=[20.6597,-103.3496], zoom=16, bearing=state.bearing||0;
   try { const sc=localStorage.getItem('lf_center'),sz=localStorage.getItem('lf_zoom'); if(sc)center=JSON.parse(sc); if(sz)zoom=parseInt(sz); } catch(e){}
   pinGroup=L.layerGroup(); labelGroup=L.layerGroup();
-  lfMap=L.map('leafletMap',{center,zoom,zoomControl:false,attributionControl:true});
+  lfMap=L.map('leafletMap',{center,zoom,zoomControl:false,attributionControl:true,rotate:true,bearing:bearing});
   pinGroup.addTo(lfMap); labelGroup.addTo(lfMap);
   setTile(state.tileStyle);
   lfMap.on('click',e=>{
@@ -412,6 +419,8 @@ function initMap() {
   });
   lfMap.on('zoomend moveend',save);
   lfMap.on('zoomend',()=>{document.getElementById('zoomLabel').textContent='Z'+lfMap.getZoom();});
+  lfMap.on('rotate',()=>{const b=Math.round(lfMap.getBearing());document.getElementById('rotLabel').textContent=b+'°';save();});
+  document.getElementById('rotLabel').textContent=Math.round(bearing)+'°';
   renderPins(); renderLabels();
 }
 
@@ -619,14 +628,14 @@ function setMode(m){
 function generateViewer(){
   const c=lfMap.getCenter();
   const mapName=document.getElementById('mapNameInput').value.trim()||'Interactive Map';
-  const html=buildViewer(JSON.stringify(state.pins),JSON.stringify(state.labels),mapName,[c.lat,c.lng],lfMap.getZoom(),state.tileStyle);
+  const html=buildViewer(JSON.stringify(state.pins),JSON.stringify(state.labels),mapName,[c.lat,c.lng],lfMap.getZoom(),state.tileStyle,lfMap.getBearing?lfMap.getBearing():0);
   const blob=new Blob([html],{type:'text/html'});
   const url=URL.createObjectURL(blob);
   const a=document.createElement('a'); a.href=url; a.download='interactive_map.html'; a.click();
   setTimeout(()=>URL.revokeObjectURL(url),3000);
 }
 
-function buildViewer(pinsJSON,labelsJSON,mapName,center,zoom,tileStyle){
+function buildViewer(pinsJSON,labelsJSON,mapName,center,zoom,tileStyle,bearing){
   const title=(mapName||'Map').replace(/</g,'&lt;');
   const tUrl=tileStyle==='satellite'?'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}':'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
   const tAttr=tileStyle==='satellite'?'&copy; Esri':'&copy; <a href=\'https://openstreetmap.org\'>OpenStreetMap</a>';
@@ -636,6 +645,7 @@ function buildViewer(pinsJSON,labelsJSON,mapName,center,zoom,tileStyle){
 '<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800&family=Barlow:wght@300;400;500;600&display=swap" rel="stylesheet">\n'+
 '<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">\n'+
 '<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"><\/script>\n'+
+'<script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"><\/script>\n'+
 '<style>\n'+
 '*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}\n'+
 ':root{--blue:#2451b3;--blue-dark:#1e3a8a;--red:#dc2626;--dark:#07101f;--border:#e5e7eb;--text:#111827;--muted:#6b7280}\n'+
@@ -649,7 +659,7 @@ function buildViewer(pinsJSON,labelsJSON,mapName,center,zoom,tileStyle){
 '.leaflet-control-zoom{display:none!important}.leaflet-control-attribution{font-size:9px;opacity:.5}\n'+
 '@keyframes dot-pulse{0%{transform:translate(-50%,-50%) scale(1);opacity:.8}100%{transform:translate(-50%,-50%) scale(3.5);opacity:0}}\n'+
 '@keyframes dot-blink{0%,100%{opacity:1}50%{opacity:.3}}\n'+
-'.lf-pin-marker{background:none!important;border:none!important;display:flex!important;align-items:center!important;justify-content:center!important;position:relative!important;overflow:visible!important;cursor:pointer!important}\n'+
+'.lf-pin-marker{background:none!important;border:none!important;display:flex!important;align-items:center!important;justify-content:center!important;overflow:visible!important;cursor:pointer!important}\n'+
 '.lf-pin-dot{width:11px;height:11px;border-radius:50%;background:#1e3a8a;border:2px solid rgba(255,255,255,.9);box-shadow:0 1px 6px rgba(0,0,0,.5);position:relative;animation:dot-blink 1.8s ease-in-out infinite;flex-shrink:0}\n'+
 '.lf-pin-dot::before{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:36px;height:36px;border-radius:50%}\n'+
 '.lf-pin-dot::after{content:"";position:absolute;top:50%;left:50%;width:100%;height:100%;border-radius:50%;background:#1e3a8a;animation:dot-pulse 2s ease-out infinite;pointer-events:none}\n'+
@@ -685,8 +695,8 @@ function buildViewer(pinsJSON,labelsJSON,mapName,center,zoom,tileStyle){
 '.legend-item{display:flex;align-items:center;gap:6px;font-size:11px;color:#6b7280;cursor:pointer;transition:color .15s;padding:2px 0;font-family:"Barlow",sans-serif}\n'+
 '.legend-item:hover{color:#1e3a8a}.legend-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;background:#1e3a8a}\n'+
 '.zoom-ctrls{position:fixed;bottom:14px;right:14px;display:flex;flex-direction:column;gap:3px;z-index:50}\n'+
-'.z-btn{width:32px;height:32px;background:#fff;border:1px solid #e5e7eb;color:#1e3a8a;font-size:16px;font-weight:700;cursor:pointer;border-radius:6px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.15);transition:all .15s}\n'+
-'.z-btn:hover{border-color:#1e3a8a;background:#eff6ff}.z-fit{font-family:"Barlow Condensed",sans-serif;font-size:10px;font-weight:700;height:18px}\n'+
+'.z-btn{width:32px;height:32px;background:#fff;border:1px solid #d1d5db;color:#1e3a8a;font-size:16px;font-weight:700;cursor:pointer;border-radius:6px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.18);transition:all .15s}\n'+
+'.z-btn:hover{border-color:#1e3a8a;background:#eff6ff;box-shadow:0 2px 8px rgba(30,58,138,.2)}.z-fit{font-family:"Barlow Condensed",sans-serif;font-size:10px;font-weight:700;height:18px}\n'+
 '.lb{position:fixed;inset:0;z-index:800;display:none;align-items:center;justify-content:center}.lb.open{display:flex}\n'+
 '.lb-bg{position:absolute;inset:0;background:rgba(0,0,0,.93)}\n'+
 '.lb-img{position:relative;max-width:88vw;max-height:84vh;object-fit:contain;border-radius:3px;box-shadow:0 20px 60px rgba(0,0,0,.8);z-index:1;transition:opacity .18s}\n'+
@@ -715,7 +725,7 @@ function buildViewer(pinsJSON,labelsJSON,mapName,center,zoom,tileStyle){
 '  <div class="ic-body"><div class="ic-desc" id="icDesc"></div><div class="ic-tags" id="icTags"></div><div id="icMedia"></div></div>\n'+
 '</div>\n'+
 '<div class="legend"><div class="legend-title">LOCATIONS</div><div id="legItems"></div></div>\n'+
-'<div class="zoom-ctrls"><button class="z-btn" id="zIn">+</button><button class="z-btn" id="zOut">&#8722;</button><button class="z-btn z-fit" id="zFit">FIT</button></div>\n'+
+'<div class="zoom-ctrls"><button class="z-btn" id="zIn">+</button><button class="z-btn" id="zOut">&#8722;</button><button class="z-btn z-fit" id="zFit">FIT</button><button class="z-btn" id="zRotL" style="font-size:16px" title="Rotar izquierda">&#8634;</button><button class="z-btn" id="zRotR" style="font-size:16px" title="Rotar derecha">&#8635;</button><button class="z-btn z-fit" id="zRotReset" title="Restablecer norte">N</button></div>\n'+
 '<div class="lb" id="lb"><div class="lb-bg" id="lbBg"></div><button class="lb-close" id="lbClose">&#x2715;</button>'+
 '<button class="lb-nav lb-prev" id="lbPrev">&#8249;</button><img class="lb-img" id="lbImg" src="" alt="">'+
 '<button class="lb-nav lb-next" id="lbNext">&#8250;</button><div class="lb-counter" id="lbCounter"></div><div class="lb-strip" id="lbStrip"></div></div>\n'+
@@ -729,9 +739,10 @@ function buildViewer(pinsJSON,labelsJSON,mapName,center,zoom,tileStyle){
 'var LABELS='+labelsJSON+';\n'+
 'var CENTER=['+center[0]+','+center[1]+'];\n'+
 'var ZOOM='+zoom+';\n'+
+'var BEARING='+(bearing||0)+';\n'+
 'var TILE_URL="'+tUrl+'";\n'+
 'var TILE_ATTR="'+tAttr+'";\n'+
-'var vmap=L.map("vMap",{center:CENTER,zoom:ZOOM,zoomControl:false});\n'+
+'var vmap=L.map("vMap",{center:CENTER,zoom:ZOOM,zoomControl:false,rotate:true,bearing:BEARING});\n'+
 'L.tileLayer(TILE_URL,{attribution:TILE_ATTR,maxZoom:19}).addTo(vmap);\n'+
 'var activePin=null;\n'+
 'function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}\n'+
@@ -818,10 +829,19 @@ function buildViewer(pinsJSON,labelsJSON,mapName,center,zoom,tileStyle){
 '});\n'+
 'document.getElementById("zIn").onclick=function(){vmap.zoomIn();};\n'+
 'document.getElementById("zOut").onclick=function(){vmap.zoomOut();};\n'+
+'document.getElementById("zRotL").onclick=function(){vmap.setBearing((vmap.getBearing()-15+360)%360);};\n'+
+'document.getElementById("zRotR").onclick=function(){vmap.setBearing((vmap.getBearing()+15)%360);};\n'+
+'document.getElementById("zRotReset").onclick=function(){vmap.setBearing(0);};\n'+
 'document.getElementById("zFit").onclick=function(){\n'+
 '  if(PINS.length>0){var b=L.latLngBounds(PINS.map(function(p){return[p.lat,p.lng];}));vmap.fitBounds(b,{padding:[60,60]});}\n'+
 '  else{vmap.setView(CENTER,ZOOM,{animate:true});}\n'+
 '};\n'+
+'var rotDrag=null;\n'+
+'document.addEventListener("keydown",function(e){if(e.key==="Shift"&&!rotDrag){vmap.dragging.disable();vmap.getContainer().style.cursor="ew-resize";}});\n'+
+'document.addEventListener("keyup",function(e){if(e.key==="Shift"){rotDrag=null;vmap.dragging.enable();vmap.getContainer().style.cursor="";}});\n'+
+'document.getElementById("vMap").addEventListener("mousedown",function(e){if(!e.shiftKey||e.button!==0)return;rotDrag={startX:e.clientX,startBearing:vmap.getBearing()};});\n'+
+'document.addEventListener("mousemove",function(e){if(!rotDrag)return;var dx=e.clientX-rotDrag.startX;vmap.setBearing((rotDrag.startBearing+dx*0.35+360)%360);});\n'+
+'document.addEventListener("mouseup",function(){if(!rotDrag)return;rotDrag=null;vmap.dragging.enable();vmap.getContainer().style.cursor="";});\n'+
 'renderPins();renderLabels();\n'+
 '<\/script></body></html>';
 }
@@ -865,9 +885,12 @@ document.getElementById('btnText').onclick=()=>setMode('text');
 document.querySelectorAll('.tile-btn').forEach(b=>b.addEventListener('click',()=>setTile(b.dataset.tile)));
 document.getElementById('zIn').onclick=()=>lfMap.zoomIn();
 document.getElementById('zOut').onclick=()=>lfMap.zoomOut();
+document.getElementById('zRotL').onclick=()=>lfMap.setBearing((lfMap.getBearing()-15+360)%360);
+document.getElementById('zRotR').onclick=()=>lfMap.setBearing((lfMap.getBearing()+15)%360);
+document.getElementById('zRotReset').onclick=()=>lfMap.setBearing(0);
 document.getElementById('zFit').onclick=()=>{
   if(state.pins.length>0){const b=L.latLngBounds(state.pins.map(p=>[p.lat,p.lng]));lfMap.fitBounds(b,{padding:[60,60]});}
-  else{const c=lfMap.getCenter();lfMap.setView(c,lfMap.getZoom(),{animate:true});}
+  else{lfMap.setView([20.6597,-103.3496],16,{animate:true});}
 };
 document.getElementById('genBtn').onclick=generateViewer;
 document.getElementById('modalClose').onclick=closeModal;
@@ -905,6 +928,31 @@ document.addEventListener('keydown',e=>{
 document.getElementById('searchBtn').addEventListener('click', searchPlace);
 document.getElementById('searchInput').addEventListener('keydown', e => { if (e.key === 'Enter') searchPlace(); });
 window.addEventListener('resize',()=>{ if(lfMap) lfMap.invalidateSize(true); });
+
+// Shift + drag to rotate
+let rotDrag=null;
+document.addEventListener('keydown',e=>{
+  if(e.key==='Shift'&&lfMap&&!rotDrag){lfMap.dragging.disable();lfMap.getContainer().style.cursor='ew-resize';}
+});
+document.addEventListener('keyup',e=>{
+  if(e.key==='Shift'&&lfMap){rotDrag=null;lfMap.dragging.enable();lfMap.getContainer().style.cursor=(mode==='add'||mode==='text')?'crosshair':'';}
+});
+document.getElementById('leafletMap').addEventListener('mousedown',e=>{
+  if(!e.shiftKey||e.button!==0)return;
+  rotDrag={startX:e.clientX,startBearing:lfMap.getBearing()};
+});
+document.addEventListener('mousemove',e=>{
+  if(!rotDrag)return;
+  const dx=e.clientX-rotDrag.startX;
+  lfMap.setBearing((rotDrag.startBearing+dx*0.35+360)%360);
+});
+document.addEventListener('mouseup',()=>{
+  if(!rotDrag)return;
+  rotDrag=null;
+  if(lfMap){lfMap.dragging.enable();lfMap.getContainer().style.cursor=(mode==='add'||mode==='text')?'crosshair':'';}
+  save();
+});
+
 initMap();
 </script>
 </body>
